@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Arc Reactor UI</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: black;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+  }
+
+  #logo {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+      width: 230px;
+      opacity: 0.85;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+<img id="logo" src="stark_logo.png" alt="Stark Industries Logo">
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+window.onresize = () => {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+};
+
+let audioLevel = 0;
+let rotation = 0;
+let particles = [];
+
+const particleCount = 300;
+const center = { x: canvas.width/2, y: canvas.height/2 };
+
+for (let i = 0; i < particleCount; i++) {
+  particles.push({
+    angle: Math.random() * Math.PI * 2,
+    radius: 180 + Math.random() * 40,
+    speed: Math.random() * 0.002 + 0.001
+  });
+}
+
+// 🎤 AUDIO INPUT
+navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+  const audioCtx = new AudioContext();
+  const source = audioCtx.createMediaStreamSource(stream);
+  const analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+
+  source.connect(analyser);
+  const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+  function updateAudio() {
+    analyser.getByteFrequencyData(dataArray);
+    let sum = 0;
+    for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+    audioLevel = sum / dataArray.length / 255;
+  }
+
+  function drawArcReactor(x, y, size) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+
+    const glowColor = "#9ffcff";
+
+    ctx.shadowBlur = 40;
+    ctx.shadowColor = glowColor;
+
+    // Outer ring
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.45, 0, Math.PI * 2);
+    ctx.strokeStyle = glowColor;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Inner glowing disk
+    const grad = ctx.createRadialGradient(0,0,10,0,0,size*0.25);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(1, "#66f6ff");
+
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.25, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Triangular blades
+    ctx.rotate(Math.PI / 6);
+    for (let i = 0; i < 5; i++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(size * 0.22, size * 0.08);
+      ctx.lineTo(size * 0.22, -size * 0.08);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(180,255,255,0.85)";
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawParticles(x, y) {
+    const speaking = audioLevel > 0.05;
+    const color = speaking ? "255,80,80" : "100,200,255";
+
+    particles.forEach(p => {
+      p.angle += p.speed;
+
+      const dynamicRadius = p.radius + audioLevel * 80;
+
+      const px = x + Math.cos(p.angle) * dynamicRadius;
+      const py = y + Math.sin(p.angle) * dynamicRadius;
+
+      ctx.beginPath();
+      ctx.arc(px, py, 2 + audioLevel * 3, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${color},0.9)`;
+      ctx.fill();
+    });
+  }
+
+  function animate() {
+    updateAudio();
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    rotation += 0.002;
+
+    const cx = canvas.width/2;
+    const cy = canvas.height/2;
+
+    drawParticles(cx, cy);
+    drawArcReactor(cx, cy, 300);
+
+    requestAnimationFrame(animate);
+  }
+
+  animate();
+});
+</script>
+
+</body>
+</html>
